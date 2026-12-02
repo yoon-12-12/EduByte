@@ -150,6 +150,7 @@ export default function ExamQuiz() {
 
   /* =========================
      즐겨찾기
+     (현재 시험의 문제 번호만 저장)
   ========================= */
 
   const [favorites, setFavorites] =
@@ -221,7 +222,11 @@ export default function ExamQuiz() {
       )}`;
     }, [elapsedSeconds]);
 
+  /* 시험이 끝나면 타이머를 멈춘다 */
+
   useEffect(() => {
+    if (finished) return;
+
     const timer =
       setInterval(() => {
         setElapsedSeconds(
@@ -232,8 +237,9 @@ export default function ExamQuiz() {
 
     return () =>
       clearInterval(timer);
-  }, []);
-    /* =========================
+  }, [finished]);
+
+  /* =========================
      문제 로딩
   ========================= */
 
@@ -269,7 +275,7 @@ export default function ExamQuiz() {
           shuffledQuestions.slice(0, actualCount)
         );
 
-        /* 즐겨찾기 로드 */
+        /* 즐겨찾기 로드 (현재 시험 것만) */
 
         const savedFavorites =
           localStorage.getItem(
@@ -285,12 +291,20 @@ export default function ExamQuiz() {
             );
 
           setFavorites(
-            parsed.map(
-              (
-                item: FavoriteQuestion
-              ) =>
-                item.questionId
-            )
+            parsed
+              .filter(
+                (
+                  item: FavoriteQuestion
+                ) =>
+                  item.examId ===
+                  Number(id)
+              )
+              .map(
+                (
+                  item: FavoriteQuestion
+                ) =>
+                  item.questionId
+              )
           );
         }
 
@@ -414,10 +428,16 @@ export default function ExamQuiz() {
       );
 
       setFavorites(
-        updated.map(
-          (item) =>
-            item.questionId
-        )
+        updated
+          .filter(
+            (item) =>
+              item.examId ===
+              Number(id)
+          )
+          .map(
+            (item) =>
+              item.questionId
+          )
       );
     };
 
@@ -558,7 +578,8 @@ export default function ExamQuiz() {
         true
       );
     };
-      /* =========================
+
+  /* =========================
      다음 문제
   ========================= */
 
@@ -978,7 +999,7 @@ export default function ExamQuiz() {
               </div>
             </div>
 
-                          {difference !== null && (
+            {difference !== null && (
               <div
                 className="
                   mt-6
