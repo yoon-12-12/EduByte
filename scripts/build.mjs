@@ -2,6 +2,7 @@ import {
   access,
   cp,
   readdir,
+  readFile,
   rm,
 } from "node:fs/promises";
 import path from "node:path";
@@ -63,6 +64,39 @@ async function getFiles(
   return files;
 }
 
+async function getIndexAssets(indexPath) {
+  if (!(await exists(indexPath))) {
+    return [];
+  }
+
+  const html =
+    await readFile(indexPath, "utf8");
+
+  return [
+    ...html.matchAll(
+      /(?:src|href)=["']([^"']+)["']/g
+    ),
+  ]
+    .map((match) => match[1])
+    .filter((reference) =>
+      reference.startsWith("/EduByte/assets/")
+    )
+    .map((reference) =>
+      path.normalize(
+        reference.slice("/EduByte/".length)
+      )
+    );
+}
+
+function isHashedAsset(filePath) {
+  const normalizedPath =
+    filePath.split(path.sep).join("/");
+
+  return /^assets\/index-[^/]+\.(?:js|css)$/i.test(
+    normalizedPath
+  );
+}
+
 let previousOutputBackedUp = false;
 
 try {
@@ -105,6 +139,18 @@ try {
         await getFiles(stagingDirectory)
       );
 
+    const previousIndexAssets =
+      previousOutputBackedUp
+        ? new Set(
+            await getIndexAssets(
+              path.join(
+                previousDirectory,
+                "index.html"
+              )
+            )
+          )
+        : new Set();
+
     const publishedFiles =
       await getFiles(outputDirectory);
 
@@ -112,7 +158,11 @@ try {
       publishedFiles
         .filter(
           (filePath) =>
-            !stagedFiles.has(filePath)
+            !stagedFiles.has(filePath) &&
+            !previousIndexAssets.has(
+              filePath
+            ) &&
+            !isHashedAsset(filePath)
         )
         .map((filePath) =>
           rm(

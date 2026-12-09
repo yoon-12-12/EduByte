@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import MainLayout from "../../components/layout/MainLayout";
 import PageHeader from "../../components/common/PageHeader";
@@ -58,6 +58,28 @@ export default function Settings() {
           "edubyte_darkmode"
         ) === "true"
     );
+
+  useEffect(() => {
+    const syncDarkMode = () => {
+      setDarkMode(
+        localStorage.getItem(
+          "edubyte_darkmode"
+        ) === "true"
+      );
+    };
+
+    window.addEventListener(
+      "darkmode-change",
+      syncDarkMode
+    );
+
+    return () => {
+      window.removeEventListener(
+        "darkmode-change",
+        syncDarkMode
+      );
+    };
+  }, []);
 
   /* =========================
      학습 설정
