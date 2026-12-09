@@ -2168,7 +2168,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
 
   rounded-xl
   shadow-sm
-`;function BW(){let[e,t]=(0,v.useState)(()=>localStorage.getItem(`edubyte_darkmode`)===`true`),[n,r]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_auto_save_wrong`);return e===null||e===`true`}),[i,a]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_danger_sort`);return e===null||e===`true`}),[o,s]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_xp_animation`);return e===null||e===`true`}),c=li(),l=ci(),u=ii().length,d=ji().length;return(0,L.jsx)(Wi,{children:(0,L.jsxs)(`div`,{className:`space-y-6`,children:[(0,L.jsx)(qi,{title:`설정`,description:`앱 환경 및 학습 설정`}),(0,L.jsxs)(`div`,{className:`
+`;function BW(){let[e,t]=(0,v.useState)(()=>localStorage.getItem(`edubyte_darkmode`)===`true`);(0,v.useEffect)(()=>{let e=()=>{t(localStorage.getItem(`edubyte_darkmode`)===`true`)};return window.addEventListener(`darkmode-change`,e),()=>{window.removeEventListener(`darkmode-change`,e)}},[]);let[n,r]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_auto_save_wrong`);return e===null||e===`true`}),[i,a]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_danger_sort`);return e===null||e===`true`}),[o,s]=(0,v.useState)(()=>{let e=localStorage.getItem(`edubyte_xp_animation`);return e===null||e===`true`}),c=li(),l=ci(),u=ii().length,d=ji().length;return(0,L.jsx)(Wi,{children:(0,L.jsxs)(`div`,{className:`space-y-6`,children:[(0,L.jsx)(qi,{title:`설정`,description:`앱 환경 및 학습 설정`}),(0,L.jsxs)(`div`,{className:`
             grid
             md:grid-cols-4
             gap-4
