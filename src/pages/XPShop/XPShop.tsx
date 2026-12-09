@@ -1,21 +1,39 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import MainLayout from "../../components/layout/MainLayout";
 import PageHeader from "../../components/common/PageHeader";
 
 import {
-  getTotalXP,
+  getAvailableXP,
   removeXP,
   addXPBooster,
+  getXPBoosterCount,
 } from "../../utils/quizStorage";
+import {
+  addShopItem,
+  getShopItemCount,
+  type ShopConsumableId,
+} from "../../utils/xpShopStorage";
 
-interface ShopItem {
+interface ShopItemDetails {
   id: number;
   name: string;
   description: string;
   price: number;
   rarity: string;
 }
+
+type ShopItem =
+  ShopItemDetails &
+    (
+      | {
+          type: "booster" | "collectible";
+        }
+      | {
+          type: "consumable";
+          consumableId: ShopConsumableId;
+        }
+    );
 
 const SHOP_STORAGE =
   "edubyte_shop_inventory";
@@ -28,6 +46,7 @@ const shopItems: ShopItem[] = [
       "열심히 공부한 당신의 상징",
     price: 100,
     rarity: "일반",
+    type: "booster",
   },
 
   {
@@ -37,6 +56,7 @@ const shopItems: ShopItem[] = [
       "집중 학습 달성 기념",
     price: 300,
     rarity: "희귀",
+    type: "collectible",
   },
 
   {
@@ -46,6 +66,7 @@ const shopItems: ShopItem[] = [
       "고득점 학습자 전용",
     price: 700,
     rarity: "영웅",
+    type: "collectible",
   },
 
   {
@@ -55,30 +76,45 @@ const shopItems: ShopItem[] = [
       "최고 수준 학습자",
     price: 1500,
     rarity: "전설",
+    type: "collectible",
+  },
+  {
+    id: 5,
+    name: "🛡️ 오답 방어막",
+    description:
+      "활성화한 뒤 틀린 답을 한 번 맞아도 연속 정답 기록을 지켜줍니다.",
+    price: 350,
+    rarity: "영웅",
+    type: "consumable",
+    consumableId: "wrong-answer-shield",
+  },
+  {
+    id: 6,
+    name: "💡 힌트권",
+    description:
+      "사용한 문제의 오답 선택지를 최대 2개 제거합니다.",
+    price: 200,
+    rarity: "희귀",
+    type: "consumable",
+    consumableId: "hint-token",
   },
 ];
 
 export default function XPShop() {
   const [xp, setXP] =
-    useState(0);
+    useState(getAvailableXP);
 
   const [inventory, setInventory] =
-    useState<number[]>([]);
+    useState<number[]>(() => {
+      const saved =
+        localStorage.getItem(
+          SHOP_STORAGE
+        );
 
-  useEffect(() => {
-    setXP(getTotalXP());
-
-    const saved =
-      localStorage.getItem(
-        SHOP_STORAGE
-      );
-
-    if (saved) {
-      setInventory(
-        JSON.parse(saved)
-      );
-    }
-  }, []);
+      return saved
+        ? JSON.parse(saved)
+        : [];
+    });
 
   const saveInventory = (
     nextInventory: number[]
@@ -96,63 +132,64 @@ export default function XPShop() {
   };
 
   const handleBuy = (
-  item: ShopItem
-) => {
+    item: ShopItem
+  ) => {
+    const isUniqueCollectible =
+      item.type === "collectible";
 
-  const isBooster =
-    item.id === 1;
+    if (
+      isUniqueCollectible &&
+      inventory.includes(item.id)
+    ) {
+      alert(
+        "이미 보유 중인 아이템입니다."
+      );
+      return;
+    }
 
-  if (
-    !isBooster &&
-    inventory.includes(
-      item.id
-    )
-  ) {
-    alert(
-      "이미 보유 중인 아이템입니다."
-    );
-    return;
-  }
+    const currentXP =
+      getAvailableXP();
 
-  const currentXP =
-    getTotalXP();
+    if (currentXP < item.price) {
+      alert("XP가 부족합니다.");
+      return;
+    }
 
-  if (
-    currentXP < item.price
-  ) {
-    alert(
-      "XP가 부족합니다."
-    );
-    return;
-  }
+    removeXP(item.price);
 
-  removeXP(item.price);
+    if (item.type === "booster") {
+      addXPBooster();
+    } else if (item.type === "consumable") {
+      addShopItem(item.consumableId);
+    }
 
-  if (item.id === 1) {
-    addXPBooster();
-  }
+    if (item.type !== "consumable") {
+      saveInventory([
+        ...inventory,
+        item.id,
+      ]);
+    }
 
-  const nextInventory =
-    [...inventory, item.id];
+    setXP(getAvailableXP());
 
-  saveInventory(
-    nextInventory
-  );
-
-  setXP(
-    getTotalXP()
-  );
-
-  alert(
-    `${item.name} 구매 완료`
-  );
-};
+    alert(`${item.name} 구매 완료`);
+  };
 
   const getOwnedCount = (
-    itemId: number
+    item: ShopItem
   ) => {
+    if (item.type === "booster") {
+      return getXPBoosterCount();
+    }
+
+    if (item.type === "consumable") {
+      return getShopItemCount(
+        item.consumableId
+      );
+    }
+
     return inventory.filter(
-      (id) => id === itemId
+      (id) => id === item.id
     ).length;
   };
 
@@ -202,7 +239,7 @@ export default function XPShop() {
               font-bold
             "
           >
-            보유 XP
+            사용 가능 XP
           </h2>
 
           <p
@@ -292,9 +329,7 @@ export default function XPShop() {
                   >
                     보유 :
                     {" "}
-                    {getOwnedCount(
-                      item.id
-                    )}
+                    {getOwnedCount(item)}
                     개
                   </p>
 
@@ -305,7 +340,7 @@ export default function XPShop() {
                     handleBuy(item)
                   }
                   disabled={
-                    item.id !== 1 &&
+                    item.type === "collectible" &&
                     inventory.includes(
                       item.id
                     )
@@ -320,7 +355,7 @@ export default function XPShop() {
                     transition-colors
 
                     ${
-                      item.id !== 1 &&
+                      item.type === "collectible" &&
                       inventory.includes(
                         item.id
                       )
@@ -329,7 +364,7 @@ export default function XPShop() {
                     }
                   `}
                 >
-                  {item.id !== 1 &&
+                  {item.type === "collectible" &&
                   inventory.includes(
                     item.id
                   )

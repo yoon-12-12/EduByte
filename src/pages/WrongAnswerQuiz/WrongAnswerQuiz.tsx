@@ -13,7 +13,7 @@ import {
   recordReviewSuccess,
   recordReviewFail,
   deleteWrongAnswer,
-  getReviewSuccessRate,
+  // [삭제] getReviewSuccessRate 는 더 이상 사용하지 않음
   type WrongAnswer,
 } from "../../utils/wrongAnswerStorage";
 
@@ -31,6 +31,11 @@ import {
 import {
   saveStudyActivity,
 } from "../../utils/studyHistoryStorage";
+
+import {
+  consumeShopItem,
+  getShopItemCount,
+} from "../../utils/xpShopStorage";
 
 const cardClass = `
   bg-white
@@ -89,10 +94,37 @@ export default function WrongAnswerQuiz() {
   const [streak, setStreak] =
     useState(0);
 
+  const [shieldCount, setShieldCount] =
+    useState(() =>
+      getShopItemCount(
+        "wrong-answer-shield"
+      )
+    );
+
+  const [shieldArmed, setShieldArmed] =
+    useState(false);
+
+  const [shieldWasUsed, setShieldWasUsed] =
+    useState(false);
+
+  const [hintCount, setHintCount] =
+    useState(() =>
+      getShopItemCount("hint-token")
+    );
+
+  const [
+    hintedOutOptions,
+    setHintedOutOptions,
+  ] = useState<number[]>([]);
+
   const [bestStreak, setBestStreak] =
     useState(0);
 
   const [solvedCount, setSolvedCount] =
+    useState(0);
+
+  // [추가] 이번 복습에서 제출한 총 횟수
+  const [attempts, setAttempts] =
     useState(0);
 
   const examName =
@@ -101,8 +133,72 @@ export default function WrongAnswerQuiz() {
         e.id === Number(examId)
     )?.name ?? "오답 복습";
 
+  // [수정] 이번 복습 세션 기준으로 계산 (맞힌 횟수 / 제출 횟수)
   const successRate =
-    getReviewSuccessRate();
+    attempts > 0
+      ? Math.round(
+          (score / attempts) * 100
+        )
+      : 0;
+
+  const handleToggleShield = () => {
+    if (shieldArmed) {
+      setShieldArmed(false);
+      return;
+    }
+
+    const availableCount =
+      getShopItemCount(
+        "wrong-answer-shield"
+      );
+
+    setShieldCount(availableCount);
+
+    if (availableCount > 0) {
+      setShieldArmed(true);
+    }
+  };
+
+  const handleUseHint = () => {
+    if (
+      showResult ||
+      hintedOutOptions.length > 0
+    ) {
+      return;
+    }
+
+    const optionsToRemove =
+      question.options
+        .map((_, index) => index)
+        .filter(
+          (index) =>
+            index !== question.answer
+        )
+        .slice(0, 2);
+
+    if (optionsToRemove.length === 0) {
+      return;
+    }
+
+    if (!consumeShopItem("hint-token")) {
+      setHintCount(
+        getShopItemCount("hint-token")
+      );
+      return;
+    }
+
+    setHintCount(
+      getShopItemCount("hint-token")
+    );
+    setHintedOutOptions(optionsToRemove);
+
+    if (
+      selected !== null &&
+      optionsToRemove.includes(selected)
+    ) {
+      setSelected(null);
+    }
+  };
 
   if (
     questions.length === 0 &&
@@ -140,7 +236,8 @@ export default function WrongAnswerQuiz() {
           questions.length) *
         100
       : 0;
-        const handleSubmit = () => {
+
+  const handleSubmit = () => {
     if (selected === null) {
       alert("답을 선택해주세요.");
       return;
@@ -149,7 +246,30 @@ export default function WrongAnswerQuiz() {
     const correct =
       selected === question.answer;
 
+    const shieldProtected =
+      !correct &&
+      shieldArmed &&
+      consumeShopItem(
+        "wrong-answer-shield"
+      );
+
+    if (!correct && shieldArmed) {
+      setShieldCount(
+        getShopItemCount(
+          "wrong-answer-shield"
+        )
+      );
+      setShieldArmed(false);
+    }
+
+    setShieldWasUsed(shieldProtected);
+
     setIsCorrect(correct);
+
+    // [추가] 제출 횟수 증가
+    setAttempts(
+      (prev) => prev + 1
+    );
 
     if (correct) {
       
@@ -185,7 +305,9 @@ export default function WrongAnswerQuiz() {
 
       recordReviewFailStat();
 
-      setStreak(0);
+      if (!shieldProtected) {
+        setStreak(0);
+      }
 
       recordReviewFail(
         question.examId,
@@ -270,6 +392,8 @@ export default function WrongAnswerQuiz() {
     setSelected(null);
 
     setShowResult(false);
+    setHintedOutOptions([]);
+    setShieldWasUsed(false);
   };
 
   if (finished) {
@@ -287,7 +411,8 @@ export default function WrongAnswerQuiz() {
             title="오답 복습 완료"
             description={examName}
           />
-                    <div
+
+          <div
             className={`${cardClass} p-8`}
           >
             <h2
@@ -478,7 +603,8 @@ export default function WrongAnswerQuiz() {
           title={`${examName} 오답 복습`}
           description={`남은 오답 ${questions.length}개`}
         />
-                <div
+
+        <div
           className={`${cardClass} p-4`}
         >
           <div
@@ -631,13 +757,82 @@ export default function WrongAnswerQuiz() {
             {question.question}
           </h2>
 
+          <div className="mb-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleToggleShield}
+              disabled={
+                showResult ||
+                (!shieldArmed &&
+                  shieldCount === 0)
+              }
+              aria-pressed={shieldArmed}
+              className="
+                rounded-lg
+                border
+                border-blue-300
+                px-4
+                py-2
+                text-sm
+                font-semibold
+                text-blue-700
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                dark:border-blue-800
+                dark:text-blue-300
+              "
+            >
+              {shieldArmed
+                ? `🛡️ 방어막 활성화됨 (${shieldCount}개)`
+                : `🛡️ 방어막 켜기 (${shieldCount}개)`}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleUseHint}
+              disabled={
+                showResult ||
+                hintCount === 0 ||
+                hintedOutOptions.length > 0
+              }
+              className="
+                rounded-lg
+                border
+                border-amber-300
+                px-4
+                py-2
+                text-sm
+                font-semibold
+                text-amber-700
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                dark:border-amber-800
+                dark:text-amber-300
+              "
+            >
+              💡 힌트 사용 ({hintCount}개)
+            </button>
+          </div>
+
+          {hintedOutOptions.length > 0 && (
+            <p className="mb-4 text-sm text-amber-700 dark:text-amber-300">
+              힌트권으로 오답 선택지를 제거했습니다.
+            </p>
+          )}
+
           <div className="space-y-3">
 
-            {question.options.map(
-              (
+            {question.options
+              .map((option, index) => ({
                 option,
-                index
-              ) => (
+                index,
+              }))
+              .filter(
+                ({ index }) =>
+                  !hintedOutOptions.includes(index)
+              )
+              .map(
+                ({ option, index }) => (
                 <label
                   key={index}
                   className={`
@@ -699,11 +894,12 @@ export default function WrongAnswerQuiz() {
                   </span>
 
                 </label>
-              )
-            )}
+                )
+              )}
 
           </div>
-                    {!showResult ? (
+
+          {!showResult ? (
             <div className="mt-6">
               <Button
                 onClick={
@@ -779,6 +975,12 @@ export default function WrongAnswerQuiz() {
                     question.explanation
                   }
                 </p>
+
+                {shieldWasUsed && (
+                  <p className="mt-3 font-semibold text-blue-700 dark:text-blue-300">
+                    🛡️ 방어막이 연속 정답 기록을 지켜냈습니다.
+                  </p>
+                )}
 
                 {isCorrect && (
                   <div

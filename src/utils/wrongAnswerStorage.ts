@@ -20,6 +20,46 @@ const STORAGE_KEY =
   "edubyte_wrong_answers";
 
 /* =========================
+   [추가] 해결한 오답 기록
+   (오답 항목을 삭제해도 남는 별도 저장소)
+========================= */
+
+const SOLVED_KEYS_STORAGE_KEY =
+  "edubyte_solved_wrong_keys";
+
+function getSolvedKeys(): string[] {
+  try {
+    const data = localStorage.getItem(
+      SOLVED_KEYS_STORAGE_KEY
+    );
+
+    return data
+      ? JSON.parse(data)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function addSolvedKey(
+  examId: number,
+  questionId: number
+) {
+  const key = `${examId}:${questionId}`;
+
+  const keys = getSolvedKeys();
+
+  if (keys.includes(key)) return;
+
+  keys.push(key);
+
+  localStorage.setItem(
+    SOLVED_KEYS_STORAGE_KEY,
+    JSON.stringify(keys)
+  );
+}
+
+/* =========================
    오답 저장
 ========================= */
 
@@ -158,6 +198,9 @@ export function recordReviewSuccess(
 
   if (!target) return;
 
+  // [추가] 해결한 문제로 별도 기록
+  addSolvedKey(examId, questionId);
+
   target.reviewCount += 1;
   target.solvedCount += 1;
 
@@ -240,14 +283,11 @@ export function getTotalWrongCount(): number {
 
 /* =========================
    해결된 오답 수
+   [수정] 별도 저장된 해결 기록 기준으로 계산
 ========================= */
 
 export function getSolvedWrongCount(): number {
-  return getWrongAnswers().reduce(
-    (sum, item) =>
-      sum + item.solvedCount,
-    0
-  );
+  return getSolvedKeys().length;
 }
 
 /* =========================
@@ -313,6 +353,11 @@ export function getTopDangerQuestions(
 export function clearWrongAnswers() {
   localStorage.removeItem(
     STORAGE_KEY
+  );
+
+  // [추가] 배지 진행도(해결 기록)도 함께 초기화
+  localStorage.removeItem(
+    SOLVED_KEYS_STORAGE_KEY
   );
 }
 

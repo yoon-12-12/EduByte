@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import MainLayout from "../../components/layout/MainLayout";
 import PageHeader from "../../components/common/PageHeader";
+
+// [추가] 학습 데이터 백업/복원 컴포넌트
+import DataBackup from "../../components/common/DataBackup";
 
 import {
   getLevel,
@@ -49,7 +52,12 @@ export default function Settings() {
   ========================= */
 
   const [darkMode, setDarkMode] =
-    useState(false);
+    useState(
+      () =>
+        localStorage.getItem(
+          "edubyte_darkmode"
+        ) === "true"
+    );
 
   /* =========================
      학습 설정
@@ -58,17 +66,44 @@ export default function Settings() {
   const [
     autoSaveWrong,
     setAutoSaveWrong,
-  ] = useState(true);
+  ] = useState(() => {
+    const saved =
+      localStorage.getItem(
+        "edubyte_auto_save_wrong"
+      );
+
+    return saved === null
+      ? true
+      : saved === "true";
+  });
 
   const [
     dangerSort,
     setDangerSort,
-  ] = useState(true);
+  ] = useState(() => {
+    const saved =
+      localStorage.getItem(
+        "edubyte_danger_sort"
+      );
+
+    return saved === null
+      ? true
+      : saved === "true";
+  });
 
   const [
     xpAnimation,
     setXpAnimation,
-  ] = useState(true);
+  ] = useState(() => {
+    const saved =
+      localStorage.getItem(
+        "edubyte_xp_animation"
+      );
+
+    return saved === null
+      ? true
+      : saved === "true";
+  });
 
   /* =========================
      통계
@@ -86,61 +121,6 @@ export default function Settings() {
   const wrongCount =
     getWrongAnswers().length;
 
-  /* =========================
-     초기 로드
-  ========================= */
-
-  useEffect(() => {
-
-    const savedDark =
-      localStorage.getItem(
-        "edubyte_darkmode"
-      );
-
-    setDarkMode(
-      savedDark === "true"
-    );
-
-    const savedAutoSave =
-      localStorage.getItem(
-        "edubyte_auto_save_wrong"
-      );
-
-    const savedDangerSort =
-      localStorage.getItem(
-        "edubyte_danger_sort"
-      );
-
-    const savedXPAnimation =
-      localStorage.getItem(
-        "edubyte_xp_animation"
-      );
-
-    if (
-      savedAutoSave !== null
-    ) {
-      setAutoSaveWrong(
-        savedAutoSave === "true"
-      );
-    }
-
-    if (
-      savedDangerSort !== null
-    ) {
-      setDangerSort(
-        savedDangerSort === "true"
-      );
-    }
-
-    if (
-      savedXPAnimation !== null
-    ) {
-      setXpAnimation(
-        savedXPAnimation === "true"
-      );
-    }
-
-  }, []);
     /* =========================
      다크모드 토글
   ========================= */
@@ -690,6 +670,11 @@ export default function Settings() {
           </div>
 
         </div>
+
+        {/* [추가] 학습 데이터 백업 / 복원 */}
+
+        <DataBackup />
+
                 {/* 데이터 관리 */}
 
         <div

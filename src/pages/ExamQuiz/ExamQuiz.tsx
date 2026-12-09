@@ -25,6 +25,18 @@ import {
   saveStudyActivity,
 } from "../../utils/studyHistoryStorage";
 
+import {
+  consumeShopItem,
+  getShopItemCount,
+} from "../../utils/xpShopStorage";
+
+import {
+  addFavorite,
+  getFavorites,
+  isFavorite as isFavoriteQuestion,
+  removeFavorite,
+} from "../../utils/favoriteStorage";
+
 interface Question {
   id: number;
   question: string;
@@ -32,23 +44,6 @@ interface Question {
   answer: number;
   explanation: string;
 }
-
-interface FavoriteQuestion {
-  examId: number;
-
-  questionId: number;
-
-  question: string;
-
-  options: string[];
-
-  answer: number;
-
-  explanation: string;
-}
-
-const FAVORITE_KEY =
-  "edubyte_favorites";
 
 function shuffleArray<T>(
   array: T[]
@@ -147,6 +142,29 @@ export default function ExamQuiz() {
 
   const [bestStreak, setBestStreak] =
     useState(0);
+
+  const [shieldCount, setShieldCount] =
+    useState(() =>
+      getShopItemCount(
+        "wrong-answer-shield"
+      )
+    );
+
+  const [shieldArmed, setShieldArmed] =
+    useState(false);
+
+  const [shieldWasUsed, setShieldWasUsed] =
+    useState(false);
+
+  const [hintCount, setHintCount] =
+    useState(() =>
+      getShopItemCount("hint-token")
+    );
+
+  const [
+    hintedOutOptions,
+    setHintedOutOptions,
+  ] = useState<number[]>([]);
 
   /* =========================
      즐겨찾기
@@ -277,36 +295,16 @@ export default function ExamQuiz() {
 
         /* 즐겨찾기 로드 (현재 시험 것만) */
 
-        const savedFavorites =
-          localStorage.getItem(
-            FAVORITE_KEY
-          );
-
-        if (
-          savedFavorites
-        ) {
-          const parsed =
-            JSON.parse(
-              savedFavorites
-            );
-
-          setFavorites(
-            parsed
-              .filter(
-                (
-                  item: FavoriteQuestion
-                ) =>
-                  item.examId ===
-                  Number(id)
-              )
-              .map(
-                (
-                  item: FavoriteQuestion
-                ) =>
-                  item.questionId
-              )
-          );
-        }
+        setFavorites(
+          getFavorites()
+            .filter(
+              (item) =>
+                item.examId === Number(id)
+            )
+            .map(
+              (item) => item.questionId
+            )
+        );
 
         /* 이전 시험 결과 */
 
@@ -359,80 +357,34 @@ export default function ExamQuiz() {
       )
         return;
 
-      const saved =
-        localStorage.getItem(
-          FAVORITE_KEY
+      const examId = Number(id);
+
+      if (
+        isFavoriteQuestion(
+          examId,
+          currentQuestion.id
+        )
+      ) {
+        removeFavorite(
+          examId,
+          currentQuestion.id
         );
-
-      const favoriteData:
-        FavoriteQuestion[] =
-        saved
-          ? JSON.parse(
-              saved
-            )
-          : [];
-
-      const exists =
-        favoriteData.find(
-          (item) =>
-            item.examId ===
-              Number(id) &&
-            item.questionId ===
-              currentQuestion.id
-        );
-
-      let updated:
-        FavoriteQuestion[];
-
-      if (exists) {
-        updated =
-          favoriteData.filter(
-            (item) =>
-              !(
-                item.examId ===
-                  Number(id) &&
-                item.questionId ===
-                  currentQuestion.id
-              )
-          );
       } else {
-        updated = [
-          ...favoriteData,
-          {
-            examId:
-              Number(id),
-
-            questionId:
-              currentQuestion.id,
-
-            question:
-              currentQuestion.question,
-
-            options:
-              currentQuestion.options,
-
-            answer:
-              currentQuestion.answer,
-
-            explanation:
-              currentQuestion.explanation,
-          },
-        ];
+        addFavorite({
+          examId,
+          questionId: currentQuestion.id,
+          question: currentQuestion.question,
+          options: currentQuestion.options,
+          answer: currentQuestion.answer,
+          explanation: currentQuestion.explanation,
+        });
       }
 
-      localStorage.setItem(
-        FAVORITE_KEY,
-        JSON.stringify(
-          updated
-        )
-      );
-
       setFavorites(
-        updated
+        getFavorites()
           .filter(
             (item) =>
-              item.examId ===
-              Number(id)
+              item.examId === examId
           )
           .map(
             (item) =>
@@ -447,6 +399,65 @@ export default function ExamQuiz() {
           currentQuestion.id
         )
       : false;
+
+  const handleToggleShield = () => {
+    if (shieldArmed) {
+      setShieldArmed(false);
+      return;
+    }
+
+    const availableCount =
+      getShopItemCount(
+        "wrong-answer-shield"
+      );
+
+    setShieldCount(availableCount);
+
+    if (availableCount > 0) {
+      setShieldArmed(true);
+    }
+  };
+
+  const handleUseHint = () => {
+    if (
+      showResult ||
+      hintedOutOptions.length > 0
+    ) {
+      return;
+    }
+
+    const optionsToRemove =
+      currentQuestion.options
+        .map((_, index) => index)
+        .filter(
+          (index) =>
+            index !== currentQuestion.answer
+        )
+        .slice(0, 2);
+
+    if (optionsToRemove.length === 0) {
+      return;
+    }
+
+    if (!consumeShopItem("hint-token")) {
+      setHintCount(
+        getShopItemCount("hint-token")
+      );
+      return;
+    }
+
+    setHintCount(
+      getShopItemCount("hint-token")
+    );
+    setHintedOutOptions(optionsToRemove);
+
+    if (
+      selected !== null &&
+      optionsToRemove.includes(selected)
+    ) {
+      setSelected(null);
+    }
+  };
 
   /* =========================
      배지
@@ -504,6 +515,26 @@ export default function ExamQuiz() {
         selected ===
         currentQuestion.answer;
 
+      const shieldProtected =
+        !correct &&
+        shieldArmed &&
+        consumeShopItem(
+          "wrong-answer-shield"
+        );
+
+      if (!correct && shieldArmed) {
+        setShieldCount(
+          getShopItemCount(
+            "wrong-answer-shield"
+          )
+        );
+        setShieldArmed(false);
+      }
+
+      setShieldWasUsed(
+        shieldProtected
+      );
+
       setIsCorrect(
         correct
       );
@@ -549,7 +580,9 @@ export default function ExamQuiz() {
           gainedXP
         );
       } else {
-        setStreak(0);
+        if (!shieldProtected) {
+          setStreak(0);
+        }
 
         setQuestionXP(0);
 
@@ -601,6 +634,8 @@ export default function ExamQuiz() {
         );
 
         setQuestionXP(0);
+        setHintedOutOptions([]);
+        setShieldWasUsed(false);
 
         return;
       }
@@ -632,25 +667,20 @@ export default function ExamQuiz() {
 
       /* 만점 보너스 */
 
-      if (
+      const perfectBonus =
         percentage === 100
-      ) {
-        earned += 50;
-      }
+          ? 50
+          : 0;
+
+      earned += perfectBonus;
 
       /* 스트릭 보너스 */
 
-      if (
-        bestStreak >= 5
-      ) {
-        earned += 30;
-      }
+      const streakBonus =
+        (bestStreak >= 5 ? 30 : 0) +
+        (bestStreak >= 10 ? 50 : 0);
 
-      if (
-        bestStreak >= 10
-      ) {
-        earned += 50;
-      }
+      earned += streakBonus;
 
       /* 빠른 완료 보너스 */
 
@@ -690,6 +720,13 @@ export default function ExamQuiz() {
 
         date:
           new Date().toISOString(),
+
+        xpEarned:
+          earned,
+
+        perfectBonus,
+
+        streakBonus,
       });
 
       saveStudyActivity(
@@ -1310,13 +1347,82 @@ export default function ExamQuiz() {
             </button>
           </div>
 
+          <div className="mb-5 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleToggleShield}
+              disabled={
+                showResult ||
+                (!shieldArmed &&
+                  shieldCount === 0)
+              }
+              aria-pressed={shieldArmed}
+              className="
+                rounded-lg
+                border
+                border-blue-300
+                px-4
+                py-2
+                text-sm
+                font-semibold
+                text-blue-700
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                dark:border-blue-800
+                dark:text-blue-300
+              "
+            >
+              {shieldArmed
+                ? `🛡️ 방어막 활성화됨 (${shieldCount}개)`
+                : `🛡️ 방어막 켜기 (${shieldCount}개)`}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleUseHint}
+              disabled={
+                showResult ||
+                hintCount === 0 ||
+                hintedOutOptions.length > 0
+              }
+              className="
+                rounded-lg
+                border
+                border-amber-300
+                px-4
+                py-2
+                text-sm
+                font-semibold
+                text-amber-700
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                dark:border-amber-800
+                dark:text-amber-300
+              "
+            >
+              💡 힌트 사용 ({hintCount}개)
+            </button>
+          </div>
+
+          {hintedOutOptions.length > 0 && (
+            <p className="mb-4 text-sm text-amber-700 dark:text-amber-300">
+              힌트권으로 오답 선택지를 제거했습니다.
+            </p>
+          )}
+
           <div className="space-y-3">
 
-            {currentQuestion.options.map(
-              (
+            {currentQuestion.options
+              .map((option, index) => ({
                 option,
-                index
-              ) => (
+                index,
+              }))
+              .filter(
+                ({ index }) =>
+                  !hintedOutOptions.includes(index)
+              )
+              .map(
+                ({ option, index }) => (
                 <label
                   key={index}
                   className={`
@@ -1355,8 +1461,8 @@ export default function ExamQuiz() {
                     {option}
                   </span>
                 </label>
-              )
-            )}
+                )
+              )}
 
           </div>
 
@@ -1423,6 +1529,12 @@ export default function ExamQuiz() {
                     currentQuestion.explanation
                   }
                 </p>
+
+                {shieldWasUsed && (
+                  <p className="mt-3 font-semibold text-blue-700 dark:text-blue-300">
+                    🛡️ 방어막이 연속 정답 기록을 지켜냈습니다.
+                  </p>
+                )}
 
                 {questionXP >
                   0 && (

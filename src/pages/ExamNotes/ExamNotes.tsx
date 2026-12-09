@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import MainLayout from "../../components/layout/MainLayout";
@@ -14,19 +14,33 @@ interface Note {
 export default function ExamNotes() {
   const { id } = useParams();
 
+  return (
+    <ExamNotesForExam
+      key={id ?? ""}
+      id={id}
+    />
+  );
+}
+
+function ExamNotesForExam({
+  id,
+}: {
+  id?: string;
+}) {
   const storageKey = `notes_${id}`;
 
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [notes, setNotes] = useState<Note[]>(
+    () => {
+      const savedNotes =
+        localStorage.getItem(storageKey);
 
-  useEffect(() => {
-    const savedNotes = localStorage.getItem(storageKey);
-
-    if (savedNotes) {
-      setNotes(JSON.parse(savedNotes));
+      return savedNotes
+        ? JSON.parse(savedNotes)
+        : [];
     }
-  }, [storageKey]);
+  );
 
   const saveNotes = (updatedNotes: Note[]) => {
     setNotes(updatedNotes);

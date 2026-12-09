@@ -1,3 +1,6 @@
+import { getLocalDateKey } from "./dateUtils";
+import { clearShopConsumables } from "./xpShopStorage";
+
 export interface QuizResult {
   examId: number;
   score: number;
@@ -11,11 +14,31 @@ export interface QuizResult {
   perfectBonus?: number;
 }
 
+type SaveQuizResultInput =
+  Omit<
+    QuizResult,
+    | "percentage"
+    | "xpEarned"
+    | "streakBonus"
+    | "perfectBonus"
+  > &
+  Required<
+    Pick<
+      QuizResult,
+      "xpEarned" |
+      "streakBonus" |
+      "perfectBonus"
+    >
+  >;
+
 const STORAGE_KEY =
   "edubyte_quiz_results";
 
-const BONUS_XP_KEY =
+const AVAILABLE_XP_KEY =
   "edubyte_bonus_xp";
+
+const TOTAL_XP_KEY =
+  "edubyte_total_xp";
 
 const STREAK_KEY =
   "edubyte_current_streak";
@@ -37,7 +60,7 @@ const BOOSTER_COUNT_KEY =
 ========================= */
 
 export function saveQuizResult(
-  result: QuizResult
+  result: SaveQuizResultInput
 ) {
   const existing =
     localStorage.getItem(
@@ -58,43 +81,9 @@ export function saveQuizResult(
         )
       : 0;
 
-  let xpEarned =
-    percentage;
-
-  let perfectBonus = 0;
-
-  if (percentage === 100) {
-    perfectBonus = 50;
-    xpEarned += 50;
-  }
-
-  xpEarned += 20;
-
-  const streak =
-    getCurrentStreak();
-
-  let streakBonus = 0;
-
-  if (streak >= 5) {
-    streakBonus += 30;
-  }
-
-  if (streak >= 10) {
-    streakBonus += 50;
-  }
-
-  xpEarned += streakBonus;
-
-  if (hasXPBooster()) {
-    xpEarned *= 2;
-  }
-
   const newResult: QuizResult = {
     ...result,
     percentage,
-    xpEarned,
-    perfectBonus,
-    streakBonus,
   };
 
   results.push(newResult);
@@ -131,16 +120,19 @@ export function getQuizResults(): QuizResult[] {
 export function addXP(
   amount: number
 ) {
-  const current =
-    Number(
-      localStorage.getItem(
-        BONUS_XP_KEY
-      ) ?? 0
-    );
+  const currentAvailableXP =
+    getAvailableXP();
+  const currentTotalXP =
+    getTotalXP();
 
   localStorage.setItem(
-    BONUS_XP_KEY,
-    String(current + amount)
+    AVAILABLE_XP_KEY,
+    String(currentAvailableXP + amount)
+  );
+
+  localStorage.setItem(
+    TOTAL_XP_KEY,
+    String(currentTotalXP + amount)
   );
 }
 
@@ -151,12 +143,10 @@ export function addXP(
 export function removeXP(
   amount: number
 ) {
+  getTotalXP();
+
   const current =
-    Number(
-      localStorage.getItem(
-        BONUS_XP_KEY
-      ) ?? 0
-    );
+    getAvailableXP();
 
   const next =
     Math.max(
@@ -165,35 +155,50 @@ export function removeXP(
     );
 
   localStorage.setItem(
-    BONUS_XP_KEY,
+    AVAILABLE_XP_KEY,
     String(next)
   );
 }
 
 /* =========================
-   보너스 XP
+   사용 가능한 XP
 ========================= */
 
-export function getBonusXP(): number {
+export function getAvailableXP(): number {
   return Number(
     localStorage.getItem(
-      BONUS_XP_KEY
+      AVAILABLE_XP_KEY
     ) ?? 0
   );
 }
 
+export function getBonusXP(): number {
+  return getAvailableXP();
+}
+
 /* =========================
-   전체 XP
+   누적 획득 XP
 ========================= */
 
 export function getTotalXP(): number {
-
-  return Number(
+  const savedTotalXP =
     localStorage.getItem(
-      BONUS_XP_KEY
-    ) ?? 0
+      TOTAL_XP_KEY
+    );
+
+  if (savedTotalXP !== null) {
+    return Number(savedTotalXP);
+  }
+
+  const legacyXP =
+    getAvailableXP();
+
+  localStorage.setItem(
+    TOTAL_XP_KEY,
+    String(legacyXP)
   );
 
+  return legacyXP;
 }
 
 /* =========================
@@ -300,9 +305,7 @@ export function setBestStreak(
 
 export function addStudyDay() {
   const today =
-    new Date()
-      .toISOString()
-      .split("T")[0];
+    getLocalDateKey();
 
   const saved =
     localStorage.getItem(
@@ -528,12 +531,22 @@ export function getTotalSolvedQuestions(): number {
 
 export function clearXP() {
   localStorage.removeItem(
-    BONUS_XP_KEY
+    AVAILABLE_XP_KEY
+  );
+
+  localStorage.removeItem(
+    TOTAL_XP_KEY
   );
 
   localStorage.removeItem(
     XP_BOOSTER_KEY
   );
+
+  localStorage.removeItem(
+    BOOSTER_COUNT_KEY
+  );
+
+  clearShopConsumables();
 }
 
 /* =========================
@@ -556,7 +569,11 @@ export function clearAllProgress() {
   );
 
   localStorage.removeItem(
-    BONUS_XP_KEY
+    AVAILABLE_XP_KEY
+  );
+
+  localStorage.removeItem(
+    TOTAL_XP_KEY
   );
 
   localStorage.removeItem(
@@ -574,6 +591,12 @@ export function clearAllProgress() {
   localStorage.removeItem(
     XP_BOOSTER_KEY
   );
+
+  localStorage.removeItem(
+    BOOSTER_COUNT_KEY
+  );
+
+  clearShopConsumables();
 }
 export function getXPBoosterCount(): number {
 

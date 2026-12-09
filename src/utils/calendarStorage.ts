@@ -1,3 +1,5 @@
+import { getLocalDateKey } from "./dateUtils";
+
 const STORAGE_KEY =
   "edubyte_calendar";
 
@@ -22,9 +24,7 @@ export function recordCalendarStudy(
   xpEarned: number
 ) {
   const today =
-    new Date()
-      .toISOString()
-      .split("T")[0];
+    getLocalDateKey();
 
   const data =
     getCalendarData();

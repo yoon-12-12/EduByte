@@ -1,48 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import MainLayout from "../../components/layout/MainLayout";
 import PageHeader from "../../components/common/PageHeader";
 
 import { exams } from "../../data/exams";
-
-const STORAGE_KEY =
-  "edubyte_favorites";
+import {
+  getFavoriteExams,
+  removeFavoriteExam,
+} from "../../utils/favoriteStorage";
 
 export default function Favorites() {
   const navigate =
     useNavigate();
 
   const [favorites, setFavorites] =
-    useState<number[]>([]);
-
-  useEffect(() => {
-    const saved =
-      localStorage.getItem(
-        STORAGE_KEY
-      );
-
-    if (saved) {
-      setFavorites(
-        JSON.parse(saved)
-      );
-    }
-  }, []);
+    useState(getFavoriteExams);
 
   const removeFavorite = (
     examId: number
   ) => {
-    const updated =
-      favorites.filter(
-        (id) => id !== examId
-      );
-
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(updated)
-    );
-
-    setFavorites(updated);
+    removeFavoriteExam(examId);
+    setFavorites(getFavoriteExams());
   };
 
   const favoriteExams =

@@ -4,7 +4,6 @@ import {
 } from "react-router-dom";
 
 import {
-  useEffect,
   useState,
 } from "react";
 
@@ -29,14 +28,30 @@ import {
   getDangerScore,
 } from "../../utils/wrongAnswerStorage";
 
+import {
+  addFavoriteExam,
+  getFavoriteExams,
+  removeFavoriteExam,
+} from "../../utils/favoriteStorage";
+
 export default function ExamDetail() {
   const { id } = useParams();
 
+  return (
+    <ExamDetailContent
+      key={id ?? ""}
+      id={id}
+    />
+  );
+}
+
+function ExamDetailContent({
+  id,
+}: {
+  id?: string;
+}) {
   const navigate =
     useNavigate();
-
-  const FAVORITE_KEY =
-    "edubyte_favorites";
 
   const exam = exams.find(
     (item) =>
@@ -44,67 +59,22 @@ export default function ExamDetail() {
   );
 
   const [isFavorite, setIsFavorite] =
-    useState(false);
-
-  useEffect(() => {
-    if (!exam) return;
-
-    const saved =
-      localStorage.getItem(
-        FAVORITE_KEY
-      );
-
-    const favorites: number[] =
-      saved
-        ? JSON.parse(saved)
-        : [];
-
-    setIsFavorite(
-      favorites.includes(
-        exam.id
-      )
+    useState(
+      () =>
+        exam !== undefined &&
+        getFavoriteExams().includes(exam.id)
     );
-  }, [exam]);
 
   const toggleFavorite = () => {
     if (!exam) return;
 
-    const saved =
-      localStorage.getItem(
-        FAVORITE_KEY
-      );
-
-    let favorites: number[] =
-      saved
-        ? JSON.parse(saved)
-        : [];
-
-    if (
-      favorites.includes(
-        exam.id
-      )
-    ) {
-      favorites =
-        favorites.filter(
-          (item) =>
-            item !== exam.id
-        );
-
+    if (isFavorite) {
+      removeFavoriteExam(exam.id);
       setIsFavorite(false);
     } else {
-      favorites.push(
-        exam.id
-      );
-
+      addFavoriteExam(exam.id);
       setIsFavorite(true);
     }
-
-    localStorage.setItem(
-      FAVORITE_KEY,
-      JSON.stringify(
-        favorites
-      )
-    );
   };
 
   if (!exam) {

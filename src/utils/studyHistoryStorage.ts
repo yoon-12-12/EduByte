@@ -1,3 +1,5 @@
+import { getLocalDateKey } from "./dateUtils";
+
 export interface StudyHistory {
   date: string;
   xp: number;
@@ -28,9 +30,7 @@ export function saveStudyActivity(
     getStudyHistory();
 
   const today =
-    new Date()
-      .toISOString()
-      .split("T")[0];
+    getLocalDateKey();
 
   const existing =
     history.find(
@@ -70,9 +70,7 @@ export function hasStudiedToday() {
     getStudyHistory();
 
   const today =
-    new Date()
-      .toISOString()
-      .split("T")[0];
+    getLocalDateKey();
 
   return history.some(
     (item: StudyHistory) =>
@@ -107,9 +105,7 @@ export function getCurrentStreak() {
 
   while (true) {
     const targetDate =
-      current
-        .toISOString()
-        .split("T")[0];
+      getLocalDateKey(current);
 
     if (
       dates.includes(
